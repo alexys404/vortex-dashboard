@@ -359,6 +359,16 @@
             background: none; border: 0; padding: 6px 0 0; font: inherit; font-size: 0.72rem;
             color: var(--muted); text-decoration: underline; cursor: pointer;
         }
+        .api-set { display: flex; gap: 6px; margin: 0 0 8px; }
+        .api-set[hidden] { display: none; }
+        .api-set input {
+            flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; font: inherit; font-size: 0.78rem;
+            color: var(--text, #e8edf7); background: rgba(255,255,255,.04); border: 1px solid var(--line);
+        }
+        .api-set button {
+            padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 0.78rem; cursor: pointer;
+            color: #10151f; background: #e8b84a; border: 0;
+        }
     </style>
 </head>
 <body>
@@ -370,6 +380,11 @@
     </header>
 
     <div id="banner" class="banner" hidden></div>
+    <div id="api-set" class="api-set" hidden>
+        <input id="api-input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="Nouvelle adresse du tunnel : https://xxxx.trycloudflare.com">
+        <button id="api-save" type="button">Enregistrer</button>
+    </div>
 
     <!-- ========== APERÇU ========== -->
     <main id="tab-overview" role="tabpanel">
@@ -527,7 +542,15 @@
     }
 
     /* ---------- Configuration ---------- */
-    const API_URL = "https://char-aim-ensuring-improving.trycloudflare.com/api/status";
+    const DEFAULT_API = "https://insulation-workout-side-hardly.trycloudflare.com/api/status";
+    /* Adresse saisie dans l'app quand le tunnel a changé. Elle n'est utilisée que tant que
+       l'adresse par défaut ci-dessus n'a pas été modifiée dans le fichier. */
+    const API_KEY = 'vortex_api_url';
+    let API_URL = DEFAULT_API;
+    try {
+        const o = JSON.parse(localStorage.getItem(API_KEY) || 'null');
+        if (o && o.base === DEFAULT_API && typeof o.url === 'string' && /^https:\/\//.test(o.url)) API_URL = o.url;
+    } catch (e) {}
     const POLL_MS = 3000;
     const TIMEOUT_MS = 8000;
     const DEEPSEEK_MIN_CONFIDENCE = 65;   // même valeur que dans le bot
@@ -1392,6 +1415,7 @@
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             render(data);
+            $('api-set').hidden = true;
             lastOk = new Date();
             const ms = Math.round(performance.now() - t0);
 
@@ -1410,6 +1434,7 @@
             setConn(false, 'Hors ligne');
             const b = $('banner');
             b.hidden = false;
+            $('api-set').hidden = false;
             b.textContent = lastOk
                 ? `Connexion perdue. Les chiffres affichés datent de ${lastOk.toLocaleTimeString('fr-FR')}. Vérifie que le bot et le tunnel Cloudflare tournent.`
                 : 'Impossible de joindre le bot. Vérifie qu\'il tourne et que l\'adresse du tunnel Cloudflare est à jour.';
@@ -1429,6 +1454,20 @@
         renderAnimToggle();
     });
     renderAnimToggle();
+
+    function saveApiUrl() {
+        let v = ($('api-input').value || '').trim().replace(/\s+/g, '');
+        if (!/^https:\/\/[^\/]+/i.test(v)) { $('api-input').value = ''; $('api-input').placeholder = 'Adresse invalide : elle doit commencer par https://'; return; }
+        v = v.replace(/\/+$/, '');
+        if (!/\/api\/status$/.test(v)) v += '/api/status';
+        API_URL = v;
+        try { localStorage.setItem(API_KEY, JSON.stringify({ url: v, base: DEFAULT_API })); } catch (e) {}
+        $('api-input').value = '';
+        $('banner').textContent = 'Adresse enregistrée, connexion en cours…';
+        refresh();
+    }
+    $('api-save').addEventListener('click', saveApiUrl);
+    $('api-input').addEventListener('keydown', e => { if (e.key === 'Enter') saveApiUrl(); });
 
     buildNucleus();
     buildNeural();
