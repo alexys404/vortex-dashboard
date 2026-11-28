@@ -390,10 +390,10 @@
     <main id="tab-overview" role="tabpanel">
         <section class="hero">
             <div class="hero-top"><div class="hero-label">Équité du compte</div><span id="hero-pos" class="hero-pos">Aucune position</span></div>
-            <div class="equity num"><span id="equity">--</span><small>$</small></div>
+            <div class="equity num"><span id="equity">--</span><small class="cur">$</small></div>
             <div class="hero-meta">
                 <span id="floating" class="chip num">-- $</span>
-                <span class="muted" style="font-size:.82rem">Solde <span id="balance" class="num">--</span> $</span>
+                <span class="muted" style="font-size:.82rem">Solde <span id="balance" class="num">--</span> <span class="cur">$</span></span>
             </div>
             <div id="spark" class="spark" hidden>
                 <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
@@ -558,6 +558,8 @@
     const SPARK_STEP_MS = 15000;
     const SPARK_MAX = 480;
     const STORE_KEY = 'vortex_equity_v2';
+    let CUR = '$';        // devise du compte (envoyée par le bot)
+    let START_CAP = 0;    // capital de départ (envoyé par le bot)
 
     const AGENT_NAMES = [
         "Modèle XGBoost", "EMA 50 / 200", "Prix et EMA 50", "MACD", "Bougie courante",
@@ -632,7 +634,9 @@
         box.className = 'spark ' + (diff > 0 ? 'up' : (diff < 0 ? 'down' : ''));
         box.style.color = diff > 0 ? 'var(--buy)' : (diff < 0 ? 'var(--sell)' : 'var(--gold)');
         const since = new Date(history[0][0]).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        $('spark-note').textContent = `Évolution depuis le ${since} (${signed(diff)} $)`;
+        $('spark-note').textContent = START_CAP > 0
+            ? `Depuis le départ (${money(START_CAP)} ${CUR}) : ${signed(history[history.length - 1][1] - START_CAP)} ${CUR}`
+            : `Évolution depuis le ${since} (${signed(diff)} ${CUR})`;
         box.hidden = false;
     }
 
@@ -1256,7 +1260,7 @@
         const total = positions.reduce((s, p) => s + num(p.profit), 0);
 
         $('pos-title').textContent = positions.length
-            ? `${positions.length} position${positions.length > 1 ? 's' : ''} ouverte${positions.length > 1 ? 's' : ''} (${signed(total)} $)`
+            ? `${positions.length} position${positions.length > 1 ? 's' : ''} ouverte${positions.length > 1 ? 's' : ''} (${signed(total)} ${CUR})`
             : 'Positions ouvertes';
         badge.hidden = positions.length === 0;
         badge.textContent = positions.length;
@@ -1270,7 +1274,7 @@
                 return `<div class="pos">
                     <div class="pos-top">
                         <div class="pos-type ${isBuy ? 'buy' : 'sell'}">${isBuy ? 'Achat' : 'Vente'}<small class="num">${num(p.volume).toFixed(2)} lot</small></div>
-                        <div class="pos-pnl num ${pnl >= 0 ? 'buy' : 'sell'}">${signed(pnl)} $</div>
+                        <div class="pos-pnl num ${pnl >= 0 ? 'buy' : 'sell'}">${signed(pnl)} ${CUR}</div>
                     </div>
                     <div class="pos-grid">
                         <div><small>Entrée</small><b class="num">${money(p.price_open)}</b></div>
@@ -1304,7 +1308,7 @@
         sum.hidden = false;
         sum.innerHTML = `<div><small>Trades</small><b class="num">${hist.length}</b></div>
             <div><small>Gagnants</small><b class="num ${wins / hist.length >= 0.5 ? 'buy' : 'sell'}">${wins} / ${hist.length}</b></div>
-            <div><small>Net</small><b class="num ${total >= 0 ? 'buy' : 'sell'}">${signed(total)} $</b></div>`;
+            <div><small>Net</small><b class="num ${total >= 0 ? 'buy' : 'sell'}">${signed(total)} ${CUR}</b></div>`;
         const why = { TP: 'TAKE PROFIT', SL: 'STOP LOSS', MANUEL: 'CLÔTURE' };
         list.innerHTML = hist.map(t => {
             const net = num(t.net), isBuy = t.type === 'BUY';
@@ -1317,11 +1321,16 @@
                 <div><div class="t1 ${isBuy ? 'buy' : 'sell'}">${isBuy ? 'Achat' : 'Vente'}<small class="num">${num(t.volume).toFixed(2)} lot</small></div>
                     <div class="t2 num">${money(t.price_open)} → ${money(t.price_close)}</div>
                     <div class="t2"><span class="why" style="margin:0 6px 0 0">${label}</span>${d} · ${fmtDuration(t.duration_s)}</div></div>
-                <div class="pnl num ${net >= 0 ? 'buy' : 'sell'}">${signed(net)} $</div></div>`;
+                <div class="pnl num ${net >= 0 ? 'buy' : 'sell'}">${signed(net)} ${CUR}</div></div>`;
         }).join('');
     }
 
     function render(data) {
+        if (typeof data.currency === 'string' && data.currency) {
+            CUR = data.currency;
+            document.querySelectorAll('.cur').forEach(e => { e.textContent = CUR; });
+        }
+        START_CAP = num(data.start_capital);
         const equity = num(data.equity);
         const positions = Array.isArray(data.open_positions) ? data.open_positions : [];
         const floating = positions.reduce((s, p) => s + num(p.profit), 0);
@@ -1330,7 +1339,7 @@
         $('balance').textContent = money(data.balance);
 
         const fl = $('floating');
-        fl.textContent = (positions.length ? signed(floating) : '0,00') + ' $ en cours';
+        fl.textContent = (positions.length ? signed(floating) : '0,00') + ' ' + CUR + ' en cours';
         fl.className = 'chip num ' + (positions.length && floating > 0 ? 'up' : (positions.length && floating < 0 ? 'down' : ''));
 
         pushEquity(equity);
