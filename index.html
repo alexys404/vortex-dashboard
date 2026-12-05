@@ -551,6 +551,15 @@
         const o = JSON.parse(localStorage.getItem(API_KEY) || 'null');
         if (o && o.base === DEFAULT_API && typeof o.url === 'string' && /^https:\/\//.test(o.url)) API_URL = o.url;
     } catch (e) {}
+    /* Lien envoyé par le bot sur Telegram : ?api=https://xxxx.trycloudflare.com règle l'adresse tout seul. */
+    try {
+        const p = new URLSearchParams(location.search).get('api');
+        if (p && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/i.test(p.trim())) {
+            API_URL = p.trim().replace(/\/+$/, '') + '/api/status';
+            localStorage.setItem(API_KEY, JSON.stringify({ url: API_URL, base: DEFAULT_API }));
+            history.replaceState(null, '', location.pathname + location.hash);
+        }
+    } catch (e) {}
     const POLL_MS = 3000;
     const TIMEOUT_MS = 8000;
     const DEEPSEEK_MIN_CONFIDENCE = 65;   // même valeur que dans le bot
